@@ -1,11 +1,15 @@
 // TWIN HARBOR — entry builder. Node standard library only.
 // Copies game/ + screenshots/ into the output directory and writes a
 // deterministic dossier.json. Two runs into different dirs diff identical.
+// Root is this file's own directory, never process.cwd(): the grader runs
+// `node /bot/main.ts` from cwd `/`, so cwd-relative paths ENOENT (v1
+// run_completes exit 1, 15 Dec 2026).
 import { cpSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = process.cwd();
+const root = dirname(fileURLToPath(import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR || join(root, "out");
 mkdirSync(out, { recursive: true });
 
