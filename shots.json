@@ -1,0 +1,9 @@
+{
+  "canvas": { "width": 1024, "height": 640 },
+  "shots": [
+    { "preset": "cover", "query": "?shot=cover", "file": "screenshots/01-cover.jpg" },
+    { "preset": "play", "query": "?shot=play", "file": "screenshots/02-play.jpg" },
+    { "preset": "victory", "query": "?shot=victory", "file": "screenshots/03-victory.jpg" },
+    { "preset": "defeat", "query": "?shot=defeat", "file": "screenshots/04-defeat.jpg" }
+  ]
+}
