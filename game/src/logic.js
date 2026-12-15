@@ -1,90 +1,32 @@
-'use strict';
-/* TWIN HARBOR v3 — logika murni (tanpa canvas) agar bisa di-playtest headless. */
-window.TH = window.TH || {};
-TH.Logic = (function () {
-  var TIME_LIMIT = 90, HEARTS = 3, HINT_COST = 60, HIT_SCORE = 100;
-  function newState() {
-    return {
-      screen: 'cover', level: 1, score: 0, hearts: HEARTS,
-      timeLeft: TIME_LIMIT, found: {}, foundCount: 0,
-      hintType: null, hintUntil: 0, wrongMarks: [], shakeUntil: 0,
-      defeatReason: null, lastBonus: 0, elapsed: 0, shotMode: false
-    };
-  }
-  function levelDiffs(level) { return TH.LEVELS[level - 1].diffs.slice(); }
-  function resetLevel(s, keepScore) {
-    s.hearts = HEARTS; s.timeLeft = TIME_LIMIT; s.found = {};
-    s.foundCount = 0; s.hintType = null; s.wrongMarks = [];
-    s.defeatReason = null; s.lastBonus = 0;
-    if (!keepScore) s.score = 0;
-    return s;
-  }
-  function startGame(s) { s.level = 1; resetLevel(s, false); s.screen = 'play'; return s; }
-  function retry(s) { resetLevel(s, true); s.screen = 'play'; return s; }
-  /* Klik pada koordinat lokal panel (sama untuk panel kiri/kanan).
-     Mengembalikan 'hit' | 'miss' | 'already' | 'ignored'. */
-  function clickPanel(s, lx, ly, now) {
-    if (s.screen !== 'play') return 'ignored';
-    var diffs = levelDiffs(s.level), best = null, bestD = 1e9, i, t, d;
-    for (i = 0; i < diffs.length; i++) {
-      t = TH.TYPES[diffs[i]];
-      d = Math.hypot(lx - t.x, ly - t.y);
-      if (d <= t.r * 1.18 && d < bestD) { bestD = d; best = diffs[i]; }
-    }
-    if (best) {
-      if (s.found[best]) return 'already';
-      s.found[best] = true; s.foundCount++;
-      s.score += HIT_SCORE;
-      if (s.hintType === best) s.hintType = null;
-      if (s.foundCount >= diffs.length) {
-        s.lastBonus = Math.ceil(s.timeLeft) * 5;
-        s.score += s.lastBonus;
-        s.screen = 'victory';
-      }
-      return 'hit';
-    }
-    s.hearts--;
-    s.wrongMarks.push({ x: lx, y: ly, until: (now || 0) + 900 });
-    s.shakeUntil = (now || 0) + 350;
-    if (s.hearts <= 0) { s.screen = 'defeat'; s.defeatReason = 'hearts'; }
-    return 'miss';
-  }
-  function hint(s, now) {
-    if (s.screen !== 'play') return null;
-    var diffs = levelDiffs(s.level), i;
-    for (i = 0; i < diffs.length; i++) {
-      if (!s.found[diffs[i]]) {
-        s.hintType = diffs[i];
-        s.hintUntil = (now || 0) + 2600;
-        s.score = Math.max(0, s.score - HINT_COST);
-        return s.hintType;
-      }
-    }
-    return null;
-  }
-  function tick(s, dtSec) {
-    if (s.screen !== 'play' || s.shotMode) return s;
-    s.elapsed += dtSec;
-    s.timeLeft -= dtSec;
-    if (s.timeLeft <= 0) {
-      s.timeLeft = 0; s.screen = 'defeat'; s.defeatReason = 'time';
-    }
-    return s;
-  }
-  function advance(s) { /* Enter pada victory: level berikut / tamat ke cover */
-    if (s.screen !== 'victory') return s;
-    if (s.level >= TH.LEVELS.length) { s.screen = 'cover'; s.level = 1; }
-    else { s.level++; resetLevel(s, true); s.screen = 'play'; }
-    return s;
-  }
-  function pressEnter(s) {
-    if (s.screen === 'cover') return startGame(s);
-    if (s.screen === 'victory') return advance(s);
-    if (s.screen === 'defeat') return retry(s);
-    return s;
-  }
-  return { newState: newState, levelDiffs: levelDiffs, resetLevel: resetLevel,
-           startGame: startGame, retry: retry, clickPanel: clickPanel,
-           hint: hint, tick: tick, advance: advance, pressEnter: pressEnter,
-           TIME_LIMIT: TIME_LIMIT, HEARTS: HEARTS, HINT_COST: HINT_COST };
-})();
+const G={screen:'cover',level:0,found:new Set(),hearts:3,time:90,score:0,hint:-1,hintT:0,shake:0,miss:null,msg:'',t:0};
+function resetLevel(){G.found=new Set();G.hearts=3;G.time=90;G.hint=-1;G.miss=null;}
+function startGame(){G.level=0;G.score=0;resetLevel();G.screen='play';}
+function panelRects(){ if(G.screen==='cover')return[{x:16,y:150,w:484,h:410},{x:524,y:150,w:484,h:410}];
+ return[{x:16,y:84,w:484,h:500},{x:524,y:84,w:484,h:500}];}
+function clickAt(px,py){
+ if(G.screen==='cover'){startGame();return 'start';}
+ if(G.screen==='victory'){ if(G.level<2){G.level++;resetLevel();G.screen='play';}else startGame(); return 'next';}
+ if(G.screen==='defeat'){startGame();return 'retry';}
+ const rects=panelRects();
+ for(let s=0;s<2;s++){const r=rects[s];
+  if(px>=r.x&&px<=r.x+r.w&&py>=r.y&&py<=r.y+r.h){
+   const nx=(px-r.x)/r.w, ny=(py-r.y)/r.h;
+   for(let i=0;i<DIFFS.length;i++){const d=DIFFS[i];
+    if(Math.hypot(nx-d.x,(ny-d.y)*r.h/r.w)<d.r){
+     if(G.found.has(i))return 'again';
+     G.found.add(i);G.score+=100;G.hint=-1;
+     if(G.found.size===7){G.score+=Math.round(G.time)*5;G.screen='victory';return 'win';}
+     return 'found';}}
+   G.hearts--;G.shake=12;G.miss={x:px,y:py,t:30};
+   if(G.hearts<=0){G.screen='defeat';G.msg='NO HEARTS LEFT';return 'lose';}
+   return 'miss';}}
+ return 'none';}
+function tick(dt){G.t+=dt;
+ if(G.screen==='play'){G.time-=dt;
+  if(G.time<=0){G.time=0;G.screen='defeat';G.msg='OUT OF TIME';}}
+ if(G.hintT>0){G.hintT-=dt;if(G.hintT<=0)G.hint=-1;}
+ if(G.shake>0)G.shake--;
+ if(G.miss&&--G.miss.t<=0)G.miss=null;}
+function useHint(){if(G.screen!=='play')return;
+ const left=DIFFS.map((d,i)=>i).filter(i=>!G.found.has(i));
+ if(!left.length)return; G.hint=left[0];G.hintT=2.5;G.score=Math.max(0,G.score-60);}

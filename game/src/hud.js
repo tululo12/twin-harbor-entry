@@ -1,92 +1,60 @@
-'use strict';
-/* TWIN HARBOR v3 — HUD & teks: putih/terang dengan outline navy agar luma
-   tinggi tetapi tetap terbaca seketika di sel kecil contact sheet. */
-window.TH = window.TH || {};
-TH.Hud = (function () {
-  var P = TH.PAL;
-  function font(px, weight) {
-    return (weight || 900) + ' ' + px + 'px "Arial Black", Arial, sans-serif';
-  }
-  /* Judul raksasa: isi putih, outline navy tebal, bayangan koral offset. */
-  function bigTitle(c, text, x, y, px, align) {
-    c.save();
-    c.font = font(px); c.textAlign = align || 'center'; c.textBaseline = 'middle';
-    c.lineJoin = 'round';
-    c.fillStyle = '#ff8f8f';
-    c.fillText(text, x + px * 0.055, y + px * 0.07);
-    c.strokeStyle = '#35648c'; c.lineWidth = px * 0.09;
-    c.strokeText(text, x, y);
-    c.fillStyle = P.white;
-    c.fillText(text, x, y);
-    c.restore();
-  }
-  function chip(c, text, cx, cy, px, bg, fg) {
-    c.save();
-    c.font = font(px, 800);
-    var w = c.measureText(text).width + px * 1.5, h = px * 1.75;
-    c.fillStyle = bg;
-    roundRect(c, cx - w / 2, cy - h / 2, w, h, h / 2); c.fill();
-    c.fillStyle = fg || P.white; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText(text, cx, cy + 1);
-    c.restore();
-    return w;
-  }
-  function roundRect(c, x, y, w, h, r) {
-    c.beginPath();
-    c.moveTo(x + r, y);
-    c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
-    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r);
-    c.closePath();
-  }
-  function heart(c, x, y, s, filled) {
-    c.save(); c.translate(x, y); c.scale(s, s);
-    c.beginPath();
-    c.moveTo(0, 10);
-    c.bezierCurveTo(-16, -4, -9, -16, 0, -7);
-    c.bezierCurveTo(9, -16, 16, -4, 0, 10);
-    c.closePath();
-    c.fillStyle = filled ? P.coral : '#f3d9dc'; c.fill();
-    c.strokeStyle = P.navy; c.lineWidth = 2.2; c.stroke();
-    c.restore();
-  }
-  function foundDots(c, cx, cy, found, total) {
-    var i, x;
-    for (i = 0; i < total; i++) {
-      x = cx + (i - (total - 1) / 2) * 30;
-      c.beginPath(); c.arc(x, cy, 11, 0, Math.PI * 2);
-      c.fillStyle = i < found ? P.green : P.white; c.fill();
-      c.lineWidth = 3; c.strokeStyle = i < found ? P.green : '#bcd9e8'; c.stroke();
-      if (i < found) {
-        c.strokeStyle = P.white; c.lineWidth = 3.4; c.lineCap = 'round';
-        c.beginPath(); c.moveTo(x - 5, cy); c.lineTo(x - 1.5, cy + 4.5);
-        c.lineTo(x + 6, cy - 5); c.stroke();
-      }
-    }
-  }
-  /* Bar HUD atas putih: LEVEL · FOUND n/7 + titik · timer raksasa · hati · skor. */
-  function topBar(c, s) {
-    c.save();
-    c.fillStyle = P.white; c.fillRect(0, 0, TH.W, 88);
-    c.fillStyle = '#ffedb8'; c.fillRect(0, 88, TH.W, 6);
-    c.textBaseline = 'middle';
-    c.textAlign = 'left'; c.fillStyle = P.navy; c.font = font(30);
-    c.fillText('LEVEL ' + s.level + '/3', 26, 32);
-    c.font = font(19, 800); c.fillStyle = '#7ba3c2';
-    c.fillText(TH.LEVELS[s.level - 1].name, 27, 64);
-    c.textAlign = 'center'; c.fillStyle = P.navy; c.font = font(34);
-    c.fillText('FOUND ' + s.foundCount + '/7', 512, 30);
-    foundDots(c, 512, 66, s.foundCount, 7);
-    var t = Math.max(0, Math.ceil(s.timeLeft));
-    var mm = Math.floor(t / 60), ss = ('0' + (t % 60)).slice(-2);
-    c.textAlign = 'right';
-    c.fillStyle = t <= 15 ? P.coral : P.navy; c.font = font(42);
-    c.fillText(mm + ':' + ss, 1000, 32);
-    c.font = font(20, 800); c.fillStyle = '#7ba3c2';
-    c.fillText('SCORE ' + s.score, 1000, 66);
-    var i;
-    for (i = 0; i < 3; i++) heart(c, 806 + i * 40, 34, 1.15, i < s.hearts);
-    c.restore();
-  }
-  return { bigTitle: bigTitle, chip: chip, roundRect: roundRect, font: font,
-           heart: heart, foundDots: foundDots, topBar: topBar };
-})();
+function bg(){const g=ctx.createLinearGradient(0,0,0,H);
+ g.addColorStop(0,'#fff7ae');g.addColorStop(1,'#ffe29a');
+ ctx.fillStyle=g;ctx.fillRect(0,0,W,H);}
+function chip(s,x,y,size,fill,color){ctx.font=`900 ${size}px Arial`;const w=ctx.measureText(s).width+44;
+ rr(x-w/2,y-size*.85,w,size*1.7,size*.85);ctx.fillStyle=fill;ctx.fill();
+ ctx.strokeStyle=INK;ctx.lineWidth=5;ctx.stroke();txt(s,x,y+1,size,color);}
+function drawCover(){bg();
+ txt('TWIN HARBOR',512,58,84,INK);
+ txt('★ SPOT 7 DIFFERENCES ★',512,122,40,'#d90429');
+ const rects=panelRects();
+ drawScene(rects[0],0,0);drawScene(rects[1],1,0);
+ // magnifier on seam, smaller, not hiding actors
+ circ(512,360,74,'rgba(255,255,255,.28)',INK,14);
+ ctx.strokeStyle='#d90429';ctx.lineWidth=26;ctx.lineCap='round';
+ ctx.beginPath();ctx.moveTo(562,414);ctx.lineTo(626,478);ctx.stroke();
+ chip('ENTER — START · 3 LEVELS · 90 SECONDS · 3 HEARTS',512,604,30,'#ffffff',INK);}
+function drawPlay(){bg();
+ const rects=panelRects();
+ ctx.save();if(G.shake)ctx.translate((Math.random()-.5)*10,(Math.random()-.5)*6);
+ drawScene(rects[0],0,G.level);drawScene(rects[1],1,G.level);ctx.restore();
+ G.found.forEach(i=>{ringDiff(rects[0],i,'#06d6a0');ringDiff(rects[1],i,'#06d6a0');});
+ if(G.hint>=0){const p=.5+.5*Math.sin(G.t*8);
+  ctx.globalAlpha=.55+.45*p;ringDiff(rects[0],G.hint,'#ff006e',[14,10]);
+  ringDiff(rects[1],G.hint,'#ff006e',[14,10]);ctx.globalAlpha=1;}
+ if(G.miss){ctx.strokeStyle='#d90429';ctx.lineWidth=10;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(G.miss.x-22,G.miss.y-22);ctx.lineTo(G.miss.x+22,G.miss.y+22);
+  ctx.moveTo(G.miss.x+22,G.miss.y-22);ctx.lineTo(G.miss.x-22,G.miss.y+22);ctx.stroke();}
+ chip(`LEVEL ${G.level+1}/3 · ${LEVELS[G.level].name}`,180,40,28,'#ffffff',INK);
+ chip(`FOUND ${G.found.size}/7`,512,40,34,'#06d6a0','#ffffff');
+ const mm=Math.floor(G.time/60),ss=String(Math.floor(G.time%60)).padStart(2,'0');
+ chip(`${'♥'.repeat(G.hearts)}${'♡'.repeat(3-G.hearts)} ${mm}:${ss} · ${G.score}`,856,40,28,
+  G.time<15?'#d90429':'#ffffff',G.time<15?'#ffffff':INK);
+ txt('H — HINT (−60) · R — RESTART',512,620,22,INK);}
+function drawVictory(){bg();
+ ctx.save();ctx.translate(512,320);
+ for(let i=0;i<24;i++){ctx.rotate(Math.PI/12);
+  ctx.fillStyle=i%2?'rgba(255,209,102,.55)':'rgba(255,234,0,.35)';
+  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(760,-60);ctx.lineTo(760,60);ctx.fill();}
+ ctx.restore();
+ txt('ALL 7 SPOTTED!',512,64,76,'#008f5a');
+ txt(`LEVEL ${G.level+1} COMPLETE · SCORE ${G.score}`,512,122,32,INK);
+ const rects=[{x:70,y:160,w:420,h:390},{x:534,y:160,w:420,h:390}];
+ drawScene(rects[0],0,G.level);drawScene(rects[1],1,G.level);
+ for(let i=0;i<7;i++){ringDiff(rects[0],i,'#06d6a0');ringDiff(rects[1],i,'#06d6a0');}
+ chip(G.level<2?'ENTER — NEXT LEVEL':'ENTER — PLAY AGAIN',512,600,32,'#06d6a0','#ffffff');}
+function drawDefeat(){bg();
+ circ(120,70,44,'#ffffff',INK,7);
+ ctx.strokeStyle=INK;ctx.lineWidth=8;ctx.lineCap='round';
+ ctx.beginPath();ctx.moveTo(120,70);ctx.lineTo(120,38);ctx.moveTo(120,70);ctx.lineTo(146,84);ctx.stroke();
+ txt(G.msg||'OUT OF TIME',540,66,72,'#d90429');
+ txt(`FOUND ${G.found.size}/7 · SCORE ${G.score} · MISSED ONES RINGED IN RED`,512,126,28,INK);
+ const rects=[{x:70,y:160,w:420,h:390},{x:534,y:160,w:420,h:390}];
+ drawScene(rects[0],0,G.level);drawScene(rects[1],1,G.level);
+ for(let i=0;i<7;i++){const c=G.found.has(i)?'#06d6a0':'#d90429';
+  ringDiff(rects[0],i,c,G.found.has(i)?[]:[14,9]);ringDiff(rects[1],i,c,G.found.has(i)?[]:[14,9]);}
+ chip('ENTER — TRY AGAIN',512,600,32,'#d90429','#ffffff');}
+function draw(){if(G.screen==='cover')drawCover();
+ else if(G.screen==='play')drawPlay();
+ else if(G.screen==='victory')drawVictory();
+ else drawDefeat();}
