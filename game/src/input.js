@@ -1,45 +1,39 @@
-// Pointer + keyboard input.
+'use strict';
+/* TWIN HARBOR v3 — input: klik dua panel, keyboard H/R/Enter. */
 window.TH = window.TH || {};
-TH.bindInput = function (canvas, g, nowFn) {
-  function pos(e){
+TH.Input = (function () {
+  function toCanvas(canvas, ev) {
     var r = canvas.getBoundingClientRect();
-    var cx = (e.touches ? e.touches[0].clientX : e.clientX);
-    var cy = (e.touches ? e.touches[0].clientY : e.clientY);
-    return { x:(cx-r.left)*1024/r.width, y:(cy-r.top)*640/r.height };
+    return {
+      x: (ev.clientX - r.left) * TH.W / r.width,
+      y: (ev.clientY - r.top) * TH.H / r.height
+    };
   }
-  function press(e){
-    var p = pos(e), now = nowFn();
-    if (g.screen === "cover") { TH.startLevel(g, 0); return; }
-    if (g.screen === "victory") {
-      if (g.level >= 2) { var s=g.score; Object.assign(g, TH.newGame()); }
-      else TH.startLevel(g, g.level+1);
-      return;
-    }
-    if (g.screen === "defeat") { TH.startLevel(g, g.level); return; }
-    for (var i=0;i<2;i++){
-      var P = TH.PANELS[i];
-      if (p.x>=P.x && p.x<=P.x+P.w && p.y>=P.y && p.y<=P.y+P.h){
-        TH.clickPanel(g, i, (p.x-P.x)/P.w, (p.y-P.y)/P.h, now);
-        return;
-      }
-    }
+  /* Petakan titik canvas ke koordinat lokal panel; null bila di luar panel. */
+  function panelLocal(s, x, y) {
+    var L = TH.LAYOUT.play;
+    if (y < L.y || y > L.y + L.h) return null;
+    var px = null;
+    if (x >= L.lx && x <= L.lx + L.w) px = x - L.lx;
+    else if (x >= L.rx && x <= L.rx + L.w) px = x - L.rx;
+    if (px === null) return null;
+    return { x: px * TH.PANEL_W / L.w, y: (y - L.y) * TH.PANEL_H / L.h };
   }
-  canvas.addEventListener("mousedown", press);
-  canvas.style.touchAction = "manipulation";
-  canvas.addEventListener("touchstart", function(e){ e.preventDefault(); press(e); },
-    { passive:false });
-  window.addEventListener("keydown", function(e){
-    var now = nowFn();
-    if (e.key === "Enter" || e.key === " "){
-      if (g.screen==="cover") TH.startLevel(g,0);
-      else if (g.screen==="victory"){
-        if (g.level>=2) Object.assign(g, TH.newGame());
-        else TH.startLevel(g, g.level+1);
+  function attach(canvas, s) {
+    canvas.addEventListener('click', function (ev) {
+      var p = toCanvas(canvas, ev);
+      if (s.screen === 'cover' || s.screen === 'victory' || s.screen === 'defeat') {
+        TH.Logic.pressEnter(s); return;
       }
-      else if (g.screen==="defeat") TH.startLevel(g, g.level);
-    }
-    if ((e.key==="h"||e.key==="H") && g.screen==="play") TH.hint(g, now);
-    if ((e.key==="r"||e.key==="R") && g.screen==="play") TH.startLevel(g, g.level);
-    if (e.key==="Escape" && g.screen==="play") g.screen="cover";
-  });
-};
+      var local = panelLocal(s, p.x, p.y);
+      if (local) TH.Logic.clickPanel(s, local.x, local.y, performance.now());
+    });
+    window.addEventListener('keydown', function (ev) {
+      var k = ev.key.toLowerCase();
+      if (k === 'enter' || k === ' ') { TH.Logic.pressEnter(s); ev.preventDefault(); }
+      else if (k === 'h') TH.Logic.hint(s, performance.now());
+      else if (k === 'r' && s.screen === 'play') TH.Logic.retry(s);
+    });
+  }
+  return { attach: attach, panelLocal: panelLocal, toCanvas: toCanvas };
+})();

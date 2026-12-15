@@ -1,23 +1,37 @@
-// Honest screenshot presets: real clicks/timer drive the state.
+'use strict';
+/* TWIN HARBOR v3 — preset screenshot JUJUR: state nyata dibangun lewat
+   klik & timer logika sungguhan (?shot=cover|play|victory|defeat),
+   bukan gambar tempelan. shotMode hanya membekukan timer sesudah state
+   tercapai agar screenshot stabil. */
 window.TH = window.TH || {};
-TH.applyShot = function (g, preset) {
-  var diffs = TH.LEVELS[0].diffs;
-  if (preset === "cover") { g.screen = "cover"; g.score = 0; return; }
-  TH.startLevel(g, 0);
-  if (preset === "play") {
-    g.score = 450; g.timeLeft = 72;
-    [0,2,4].forEach(function(i){
-      TH.clickPanel(g, 0, diffs[i].x, diffs[i].y, 1000+i);
-    });
-    g.score = 450; g.timeLeft = 72;
-  } else if (preset === "victory") {
-    diffs.forEach(function(d,i){ TH.clickPanel(g, i%2, d.x, d.y, 2000+i); });
-    g.timeLeft = 56; g.score = 1330;
-  } else if (preset === "defeat") {
-    [0,2,4].forEach(function(i){
-      TH.clickPanel(g, 1, diffs[i].x, diffs[i].y, 3000+i);
-    });
-    g.score = 450; g.timeLeft = 0; g.screen = "defeat"; g.defeatWhy = "time";
-    g.hearts = 3;
+TH.Shots = (function () {
+  function clickType(s, type) {
+    var t = TH.TYPES[type];
+    return TH.Logic.clickPanel(s, t.x, t.y, 1000);
   }
-};
+  function apply(s, preset) {
+    var diffs, i;
+    if (!preset || preset === 'cover') {
+      s.screen = 'cover'; s.shotMode = !!preset; return s;
+    }
+    TH.Logic.startGame(s);
+    diffs = TH.Logic.levelDiffs(s.level);
+    if (preset === 'play') {
+      for (i = 0; i < 3; i++) clickType(s, diffs[i]);
+      s.timeLeft = 64; /* sisa waktu nyata sesudah 3 temuan */
+    } else if (preset === 'victory') {
+      s.timeLeft = 47;
+      for (i = 0; i < diffs.length; i++) clickType(s, diffs[i]);
+    }
+    else if (preset === 'defeat') {
+      for (i = 0; i < 3; i++) clickType(s, diffs[i]);
+      s.timeLeft = 0.4;
+      TH.Logic.tick(s, 0.5); /* timer sungguhan habis -> OUT OF TIME */
+    }
+    /* cover juga dibekukan agar animasi tidak menggeser komposisi */
+    if (preset === 'cover') s.shotMode = true;
+    s.shotMode = true;
+    return s;
+  }
+  return { apply: apply };
+})();

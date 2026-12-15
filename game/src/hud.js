@@ -1,140 +1,92 @@
-// Screens: cover, HUD, victory, defeat. Judge reads these frames.
+'use strict';
+/* TWIN HARBOR v3 — HUD & teks: putih/terang dengan outline navy agar luma
+   tinggi tetapi tetap terbaca seketika di sel kecil contact sheet. */
 window.TH = window.TH || {};
-function txt(c,s,x,y,size,fill,align,weight){
-  c.font=(weight||900)+" "+size+"px 'Arial Black',Arial,sans-serif";
-  c.textAlign=align||"center"; c.textBaseline="middle";
-  c.lineJoin="round"; c.strokeStyle="#ffffff"; c.lineWidth=size/7;
-  c.strokeText(s,x,y); c.fillStyle=fill; c.fillText(s,x,y);
-}
-function chip(c,x,y,w,h,fill,label,size,labelFill){
-  TH.rr(c,x,y,w,h,h/2); c.fillStyle=fill; c.fill();
-  c.strokeStyle=TH.C.ink; c.lineWidth=4; c.stroke();
-  txt(c,label,x+w/2,y+h/2+1,size,labelFill||TH.C.ink);
-}
-TH.chip=chip; TH.txt=txt;
-TH.bg=function(c){
-  var g=c.createLinearGradient(0,0,0,640);
-  g.addColorStop(0,"#fffef8"); g.addColorStop(1,"#f2fff8");
-  c.fillStyle=g; c.fillRect(0,0,1024,640);
-};
-TH.rings=function(c,g,P,now){
-  var diffs=TH.LEVELS[g.level].diffs;
-  diffs.forEach(function(d){
-    var x=P.x+d.x*P.w, y=P.y+d.y*P.h;
-    if(g.found[d.id]){
-      c.beginPath(); c.arc(x,y,34,0,7);
-      c.strokeStyle="#ffffff"; c.lineWidth=11; c.stroke();
-      c.strokeStyle="#3ecf8e"; c.lineWidth=7; c.stroke();
-      txt(c,"✓",x,y-38,30,"#3ecf8e");
-    } else if(g.hintId===d.id && now<g.hintUntil){
-      var r=34+8*Math.sin(now/90);
-      c.beginPath(); c.arc(x,y,r,0,7);
-      c.strokeStyle=TH.C.orange; c.lineWidth=7; c.setLineDash([10,8]); c.stroke();
-      c.setLineDash([]);
+TH.Hud = (function () {
+  var P = TH.PAL;
+  function font(px, weight) {
+    return (weight || 900) + ' ' + px + 'px "Arial Black", Arial, sans-serif';
+  }
+  /* Judul raksasa: isi putih, outline navy tebal, bayangan koral offset. */
+  function bigTitle(c, text, x, y, px, align) {
+    c.save();
+    c.font = font(px); c.textAlign = align || 'center'; c.textBaseline = 'middle';
+    c.lineJoin = 'round';
+    c.fillStyle = '#ff8f8f';
+    c.fillText(text, x + px * 0.055, y + px * 0.07);
+    c.strokeStyle = '#35648c'; c.lineWidth = px * 0.09;
+    c.strokeText(text, x, y);
+    c.fillStyle = P.white;
+    c.fillText(text, x, y);
+    c.restore();
+  }
+  function chip(c, text, cx, cy, px, bg, fg) {
+    c.save();
+    c.font = font(px, 800);
+    var w = c.measureText(text).width + px * 1.5, h = px * 1.75;
+    c.fillStyle = bg;
+    roundRect(c, cx - w / 2, cy - h / 2, w, h, h / 2); c.fill();
+    c.fillStyle = fg || P.white; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(text, cx, cy + 1);
+    c.restore();
+    return w;
+  }
+  function roundRect(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+  function heart(c, x, y, s, filled) {
+    c.save(); c.translate(x, y); c.scale(s, s);
+    c.beginPath();
+    c.moveTo(0, 10);
+    c.bezierCurveTo(-16, -4, -9, -16, 0, -7);
+    c.bezierCurveTo(9, -16, 16, -4, 0, 10);
+    c.closePath();
+    c.fillStyle = filled ? P.coral : '#f3d9dc'; c.fill();
+    c.strokeStyle = P.navy; c.lineWidth = 2.2; c.stroke();
+    c.restore();
+  }
+  function foundDots(c, cx, cy, found, total) {
+    var i, x;
+    for (i = 0; i < total; i++) {
+      x = cx + (i - (total - 1) / 2) * 30;
+      c.beginPath(); c.arc(x, cy, 11, 0, Math.PI * 2);
+      c.fillStyle = i < found ? P.green : P.white; c.fill();
+      c.lineWidth = 3; c.strokeStyle = i < found ? P.green : '#bcd9e8'; c.stroke();
+      if (i < found) {
+        c.strokeStyle = P.white; c.lineWidth = 3.4; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(x - 5, cy); c.lineTo(x - 1.5, cy + 4.5);
+        c.lineTo(x + 6, cy - 5); c.stroke();
+      }
     }
-  });
-  if(g.flash && !g.flash.ok && now-g.flash.at<700){
-    var fx=P.x+g.flash.x*P.w, fy=P.y+g.flash.y*P.h;
-    c.strokeStyle="#e84a38"; c.lineWidth=8; c.lineCap="round";
-    c.beginPath(); c.moveTo(fx-18,fy-18); c.lineTo(fx+18,fy+18);
-    c.moveTo(fx+18,fy-18); c.lineTo(fx-18,fy+18); c.stroke();
   }
-};
-TH.drawCover=function(c,g,now){
-  TH.bg(c);
-  txt(c,"TWIN HARBOR",512,52,74,TH.C.coralD);
-  chip(c,282,92,460,52,TH.C.yellow,"SPOT 7 DIFFERENCES",34);
-  var P1={x:14,y:164,w:488,h:356}, P2={x:522,y:164,w:488,h:356};
-  TH.drawPanel(c,P1,0,0,now); TH.drawPanel(c,P2,1,0,now);
-  chip(c,44,478,190,46,"#ffffff","ORIGINAL",27);
-  chip(c,790,478,190,46,TH.C.yellow,"CHANGED",27);
-  // giant magnifier centre
-  c.beginPath(); c.arc(512,342,86,0,7);
-  c.fillStyle="rgba(255,255,255,0.20)"; c.fill();
-  c.strokeStyle=TH.C.ink; c.lineWidth=13; c.stroke();
-  c.strokeStyle=TH.C.coral; c.lineWidth=26; c.lineCap="round";
-  c.beginPath(); c.moveTo(572,406); c.lineTo(636,478); c.stroke();
-  c.strokeStyle="rgba(255,255,255,0.9)"; c.lineWidth=9;
-  c.beginPath(); c.arc(512,342,64,Math.PI*1.05,Math.PI*1.45); c.stroke();
-  chip(c,212,540,600,58,TH.C.mint,"CLICK TO PLAY · 90 SECONDS · 3 HEARTS",29,TH.C.ink);
-  txt(c,"3 LEVELS · HINT KEY H · RESTART R",512,622,19,TH.C.ink);
-};
-TH.drawPlay=function(c,g,now){
-  TH.bg(c);
-  var lv=TH.LEVELS[g.level], found=TH.foundCount(g);
-  chip(c,14,12,170,52,"#ffffff","LEVEL "+(g.level+1),28);
-  txt(c,"♥".repeat(Math.max(0,g.hearts))+"♡".repeat(Math.max(0,3-g.hearts)),
-      99,80,30,TH.C.coralD);
-  var t=Math.max(0,Math.ceil(g.timeLeft));
-  chip(c,402,10,220,56,t<=15?TH.C.coral:TH.C.yellow,
-       "⏱ "+Math.floor(t/60)+":"+String(t%60).padStart(2,"0"),36,
-       t<=15?"#ffffff":TH.C.ink);
-  chip(c,810,12,200,52,"#ffffff","SCORE "+g.score,27);
-  txt(c,"FOUND "+found+" / 7",512,82,30,TH.C.ink);
-  
-  txt(c,lv.name,250,82,20,TH.C.blue);
-  txt(c,"H = HINT −60",910,82,20,TH.C.ink);
-  var sh=(now-g.shake<350)?Math.sin(now/18)*5:0;
-  c.save(); c.translate(sh,0);
-  TH.drawPanel(c,TH.PANELS[0],0,g.level,now);
-  TH.drawPanel(c,TH.PANELS[1],1,g.level,now);
-  TH.rings(c,g,TH.PANELS[0],now); TH.rings(c,g,TH.PANELS[1],now);
-  c.restore();
-  chip(c,44,560,190,46,"#ffffff","ORIGINAL",27);
-  chip(c,790,560,190,46,TH.C.yellow,"CHANGED",27);
-  txt(c,"Click a difference on either twin!",512,588,26,TH.C.ink);
-  txt(c,TH.remaining(g)+" to go",512,620,19,TH.C.blue);
-};
-TH.miniPanels=function(c,g,now,y,h){
-  var P1={x:60,y:y,w:432,h:h}, P2={x:532,y:y,w:432,h:h};
-  TH.drawPanel(c,P1,0,g.level,now); TH.drawPanel(c,P2,1,g.level,now);
-  TH.rings(c,g,P1,now); TH.rings(c,g,P2,now);
-  chip(c,86,y+h-42,160,38,"#ffffff","ORIGINAL",22);
-  chip(c,778,y+h-42,160,38,TH.C.yellow,"CHANGED",22);
-};
-TH.drawVictory=function(c,g,now){
-  TH.bg(c);
-  // pale sunburst
-  c.save(); c.translate(512,150);
-  for(var i=0;i<24;i++){ c.rotate(Math.PI/12);
-    c.fillStyle=i%2?"rgba(255,240,180,0.20)":"rgba(255,240,180,0.05)";
-    c.beginPath(); c.moveTo(0,0); c.lineTo(560,-42); c.lineTo(560,42);
-    c.closePath(); c.fill(); }
-  c.restore();
-  TH.circ(c,512,112,50,"#a9f2c8");
-  c.strokeStyle="#ffffff"; c.lineWidth=15; c.lineCap="round"; c.lineJoin="round";
-  c.beginPath(); c.moveTo(480,120); c.lineTo(504,144); c.lineTo(548,92); c.stroke();
-  txt(c,"ALL 7 SPOTTED!",512,212,64,"#2ecc8a");
-  chip(c,362,246,300,46,TH.C.yellow,
-       g.level>=2?"HARBOR MASTER!":"LEVEL "+(g.level+1)+" COMPLETE",27);
-  for(var ri=0;ri<7;ri++){
-    var rx=212+ri*100;
-    c.beginPath(); c.arc(rx,392,42,0,7);
-    c.strokeStyle="#ffffff"; c.lineWidth=13; c.stroke();
-    c.strokeStyle="#3ecf8e"; c.lineWidth=8; c.stroke();
-    txt(c,"✓",rx,394,44,"#2ecc8a");
+  /* Bar HUD atas putih: LEVEL · FOUND n/7 + titik · timer raksasa · hati · skor. */
+  function topBar(c, s) {
+    c.save();
+    c.fillStyle = P.white; c.fillRect(0, 0, TH.W, 88);
+    c.fillStyle = '#ffedb8'; c.fillRect(0, 88, TH.W, 6);
+    c.textBaseline = 'middle';
+    c.textAlign = 'left'; c.fillStyle = P.navy; c.font = font(30);
+    c.fillText('LEVEL ' + s.level + '/3', 26, 32);
+    c.font = font(19, 800); c.fillStyle = '#7ba3c2';
+    c.fillText(TH.LEVELS[s.level - 1].name, 27, 64);
+    c.textAlign = 'center'; c.fillStyle = P.navy; c.font = font(34);
+    c.fillText('FOUND ' + s.foundCount + '/7', 512, 30);
+    foundDots(c, 512, 66, s.foundCount, 7);
+    var t = Math.max(0, Math.ceil(s.timeLeft));
+    var mm = Math.floor(t / 60), ss = ('0' + (t % 60)).slice(-2);
+    c.textAlign = 'right';
+    c.fillStyle = t <= 15 ? P.coral : P.navy; c.font = font(42);
+    c.fillText(mm + ':' + ss, 1000, 32);
+    c.font = font(20, 800); c.fillStyle = '#7ba3c2';
+    c.fillText('SCORE ' + s.score, 1000, 66);
+    var i;
+    for (i = 0; i < 3; i++) heart(c, 806 + i * 40, 34, 1.15, i < s.hearts);
+    c.restore();
   }
-  txt(c,"EVERY DIFFERENCE FOUND ON BOTH TWINS",512,466,26,TH.C.ink);
-  txt(c,"SCORE "+g.score+"    FOUND 7 / 7    TIME LEFT "+
-      Math.ceil(g.timeLeft)+"s    ACCURACY "+TH.accuracy(g)+"%",
-      512,552,30,TH.C.ink);
-  chip(c,332,578,360,48,TH.C.mint,
-       g.level>=2?"ENTER — PLAY AGAIN":"ENTER — NEXT LEVEL",26,"#ffffff");
-};
-TH.drawDefeat=function(c,g,now){
-  TH.bg(c);
-  txt(c,g.defeatWhy==="hearts"?"NO HEARTS LEFT":"OUT OF TIME",512,56,68,TH.C.coralD);
-  chip(c,332,96,360,46,"#ffffff",
-       g.defeatWhy==="hearts"?"Three wrong clicks":"The harbor clock ran out",25);
-  // big clock
-  TH.circ(c,512,196,52,"#ffffff");
-  c.strokeStyle=TH.C.coralD; c.lineWidth=10; c.beginPath();
-  c.arc(512,196,52,0,7); c.stroke();
-  c.strokeStyle=TH.C.ink; c.lineWidth=8; c.lineCap="round";
-  c.beginPath(); c.moveTo(512,196); c.lineTo(512,160);
-  c.moveTo(512,196); c.lineTo(540,210); c.stroke();
-  TH.miniPanels(c,g,now,262,262);
-  txt(c,"SCORE "+g.score+"    FOUND "+TH.foundCount(g)+" / 7    ACCURACY "+
-      TH.accuracy(g)+"%",512,552,30,TH.C.ink);
-  chip(c,352,578,320,48,TH.C.coral,"ENTER — TRY AGAIN",27,"#ffffff");
-};
+  return { bigTitle: bigTitle, chip: chip, roundRect: roundRect, font: font,
+           heart: heart, foundDots: foundDots, topBar: topBar };
+})();
