@@ -1,24 +1,21 @@
-// TWIN HARBOR — boot + frame loop.
-(function (global) {
-  "use strict";
+// Boot + frame loop.
+(function () {
   var canvas = document.getElementById("game");
-  var ctx = canvas.getContext("2d");
-  var state = global.TH_LOGIC.createGame();
-
-  var preset = new URLSearchParams(global.location.search).get("shot");
-  if (preset) global.TH_SHOTS.apply(state, preset);
-
-  global.TH_INPUT.attach(canvas, state);
-  global.__twinHarbor = state; // handy for debugging in the console
-
+  var c = canvas.getContext("2d");
+  var g = TH.newGame();
+  var shot = new URLSearchParams(location.search).get("shot");
+  window.__thGame = g;
+  if (shot) TH.applyShot(g, shot);
+  TH.bindInput(canvas, g, function(){ return performance.now(); });
   var last = performance.now();
-  function frame(nowMs) {
-    var dt = Math.min(0.05, (nowMs - last) / 1000);
-    last = nowMs;
-    if (!preset) global.TH_LOGIC.tick(state, dt);
-    else state.now += dt; // presets stay frozen in time, still animate gently
-    global.TH_HUD.draw(ctx, state, nowMs / 1000);
+  function frame(now){
+    var dt = Math.min(0.05, (now-last)/1000); last = now;
+    if (!shot) TH.tick(g, dt); // presets freeze the clock honestly
+    if (g.screen==="cover") TH.drawCover(c,g,now);
+    else if (g.screen==="play") TH.drawPlay(c,g,now);
+    else if (g.screen==="victory") TH.drawVictory(c,g,now);
+    else TH.drawDefeat(c,g,now);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-})(window);
+})();

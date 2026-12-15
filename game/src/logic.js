@@ -1,135 +1,62 @@
-// TWIN HARBOR — pure game logic (no DOM). Testable headless in Node.
-(function (global) {
-  "use strict";
-  var DATA = global.TH_DATA || (typeof require !== "undefined" ? require("./data.js") : null);
-
-  function createGame() {
-    return {
-      screen: "cover", // cover | play | victory | defeat
-      level: 1,
-      score: 0,
-      hearts: DATA.RULES.hearts,
-      timeLeft: DATA.RULES.secondsPerLevel,
-      elapsed: 0,
-      found: {},       // diffId -> true
-      clicks: 0,
-      correctClicks: 0,
-      hintsUsed: 0,
-      hintId: null,
-      hintUntil: 0,
-      shakeUntil: 0,
-      lastWrong: null, // {side,x,y,at}
-      defeatReason: null,
-      finalStats: null,
-      now: 0
-    };
-  }
-
-  function activeDiffs(state) {
-    return DATA.LEVELS[Math.min(state.level, DATA.LEVELS.length) - 1];
-  }
-  function foundCount(state) {
-    return activeDiffs(state).filter(function (id) { return state.found[id]; }).length;
-  }
-
-  function startLevel(state, level) {
-    state.level = level;
-    state.screen = "play";
-    state.hearts = DATA.RULES.hearts;
-    state.timeLeft = DATA.RULES.secondsPerLevel;
-    state.elapsed = 0;
-    state.found = {};
-    state.hintId = null;
-    state.defeatReason = null;
-    return state;
-  }
-  function startGame(state) {
-    state.score = 0; state.clicks = 0; state.correctClicks = 0; state.hintsUsed = 0;
-    return startLevel(state, 1);
-  }
-
-  function stats(state) {
-    return {
-      level: state.level,
-      score: state.score,
-      found: foundCount(state),
-      total: activeDiffs(state).length,
-      timeUsed: Math.round(state.elapsed),
-      timeLeft: Math.max(0, Math.ceil(state.timeLeft)),
-      accuracy: state.clicks ? Math.round((state.correctClicks / state.clicks) * 100) : 100,
-      hearts: state.hearts,
-      hintsUsed: state.hintsUsed
-    };
-  }
-
-  function finishVictory(state) {
-    state.score += Math.ceil(state.timeLeft) * DATA.RULES.timeBonusPerSecond;
-    state.screen = "victory";
-    state.finalStats = stats(state);
-  }
-  function finishDefeat(state, reason) {
-    state.screen = "defeat";
-    state.defeatReason = reason; // "time" | "hearts"
-    state.finalStats = stats(state);
-  }
-
-  // Click in panel-normalised coords; side is "left" or "right" (either twin counts).
-  function clickAt(state, side, nx, ny) {
-    if (state.screen !== "play") return { result: "ignored" };
-    state.clicks += 1;
-    var ids = activeDiffs(state);
-    for (var i = 0; i < ids.length; i++) {
-      var id = ids[i], d = DATA.DIFFS[id];
-      if (state.found[id]) continue;
-      var dx = (nx - d.x) * 1.09, dy = ny - d.y; // panels are slightly wider than tall
-      if (Math.sqrt(dx * dx + dy * dy) <= d.r) {
-        state.found[id] = true;
-        state.correctClicks += 1;
-        state.score += DATA.RULES.pointsPerFind;
-        if (state.hintId === id) state.hintId = null;
-        if (foundCount(state) === ids.length) finishVictory(state);
-        return { result: "found", id: id, label: d.label };
+// Game state machine: cover -> play -> victory/defeat, 3 levels.
+window.TH = window.TH || {};
+TH.newGame = function () {
+  return { screen:"cover", level:0, score:0, hearts:3, found:{}, clicks:0,
+           hits:0, timeLeft:TH.LEVELS[0].time, hintId:null, hintUntil:0,
+           shake:0, flash:null, lastGain:0, totalFound:0 };
+};
+TH.startLevel = function (g, lv) {
+  g.level = lv; g.screen = "play"; g.hearts = 3; g.found = {};
+  g.timeLeft = TH.LEVELS[lv].time; g.hintId = null; g.flash = null;
+  return g;
+};
+TH.foundCount = function (g) { return Object.keys(g.found).length; };
+TH.clickPanel = function (g, panel, nx, ny, now) {
+  if (g.screen !== "play") return "ignored";
+  g.clicks++;
+  var diffs = TH.LEVELS[g.level].diffs;
+  for (var i = 0; i < diffs.length; i++) {
+    var d = diffs[i];
+    if (g.found[d.id]) continue;
+    var dx = nx - d.x, dy = (ny - d.y) * 1.08;
+    if (dx*dx + dy*dy <= d.r*d.r) {
+      g.found[d.id] = true; g.hits++; g.totalFound++;
+      g.lastGain = 100; g.score += 100;
+      g.flash = { id:d.id, panel:panel, ok:true, at:now };
+      if (TH.foundCount(g) >= diffs.length) {
+        g.score += Math.ceil(g.timeLeft) * 10;
+        g.screen = "victory";
+        return "victory";
       }
+      return "hit";
     }
-    state.hearts -= 1;
-    state.score = Math.max(0, state.score - DATA.RULES.wrongPenalty);
-    state.shakeUntil = state.now + 0.45;
-    state.lastWrong = { side: side, x: nx, y: ny, at: state.now };
-    if (state.hearts <= 0) finishDefeat(state, "hearts");
-    return { result: "wrong", hearts: state.hearts };
   }
-
-  function useHint(state) {
-    if (state.screen !== "play") return null;
-    var remaining = activeDiffs(state).filter(function (id) { return !state.found[id]; });
-    if (!remaining.length) return null;
-    state.hintId = remaining[0];
-    state.hintUntil = state.now + 2.2;
-    state.hintsUsed += 1;
-    state.score = Math.max(0, state.score - DATA.RULES.hintPenalty);
-    return state.hintId;
+  g.hearts--; g.shake = now; g.lastGain = 0;
+  g.flash = { x:nx, y:ny, panel:panel, ok:false, at:now };
+  if (g.hearts <= 0) { g.screen = "defeat"; g.defeatWhy = "hearts"; return "defeat"; }
+  return "miss";
+};
+TH.tick = function (g, dt) {
+  if (g.screen !== "play") return g.screen;
+  g.timeLeft -= dt;
+  if (g.timeLeft <= 0) { g.timeLeft = 0; g.screen = "defeat"; g.defeatWhy = "time"; }
+  return g.screen;
+};
+TH.hint = function (g, now) {
+  if (g.screen !== "play") return null;
+  var diffs = TH.LEVELS[g.level].diffs;
+  for (var i = 0; i < diffs.length; i++) {
+    if (!g.found[diffs[i].id]) {
+      g.hintId = diffs[i].id; g.hintUntil = now + 1600;
+      g.score = Math.max(0, g.score - (TH.HINT_COST || 60));
+      return g.hintId;
+    }
   }
-
-  function tick(state, dt) {
-    state.now += dt;
-    if (state.screen !== "play") return state;
-    state.elapsed += dt;
-    state.timeLeft -= dt;
-    if (state.hintId && state.now > state.hintUntil) state.hintId = null;
-    if (state.timeLeft <= 0) { state.timeLeft = 0; finishDefeat(state, "time"); }
-    return state;
-  }
-
-  function nextLevel(state) {
-    if (state.level >= DATA.LEVELS.length) return startGame(state);
-    return startLevel(state, state.level + 1);
-  }
-
-  var LOGIC = {
-    createGame: createGame, startGame: startGame, startLevel: startLevel,
-    clickAt: clickAt, useHint: useHint, tick: tick, nextLevel: nextLevel,
-    activeDiffs: activeDiffs, foundCount: foundCount, stats: stats
-  };
-  global.TH_LOGIC = LOGIC;
-  if (typeof module !== "undefined" && module.exports) module.exports = LOGIC;
-})(typeof window !== "undefined" ? window : globalThis);
+  return null;
+};
+TH.remaining = function (g) {
+  return TH.LEVELS[g.level].diffs.length - TH.foundCount(g);
+};
+TH.accuracy = function (g) {
+  return g.clicks ? Math.round(100 * g.hits / g.clicks) : 100;
+};

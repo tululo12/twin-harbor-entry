@@ -1,45 +1,45 @@
-// TWIN HARBOR — input: pointer clicks on either twin, H hint, R restart, Enter.
-(function (global) {
-  "use strict";
-  var L = global.TH_DATA.LAYOUT, LOGIC = global.TH_LOGIC;
-
-  function panelHit(x, y) {
-    var top = L.panelY + 8, h = L.panelH - 16;
-    if (y < top || y > top + h) return null;
-    if (x >= L.leftX && x <= L.leftX + L.panelW)
-      return { side: "left", nx: (x - L.leftX) / L.panelW, ny: (y - top) / h };
-    if (x >= L.rightX && x <= L.rightX + L.panelW)
-      return { side: "right", nx: (x - L.rightX) / L.panelW, ny: (y - top) / h };
-    return null;
+// Pointer + keyboard input.
+window.TH = window.TH || {};
+TH.bindInput = function (canvas, g, nowFn) {
+  function pos(e){
+    var r = canvas.getBoundingClientRect();
+    var cx = (e.touches ? e.touches[0].clientX : e.clientX);
+    var cy = (e.touches ? e.touches[0].clientY : e.clientY);
+    return { x:(cx-r.left)*1024/r.width, y:(cy-r.top)*640/r.height };
   }
-
-  function advance(state) {
-    if (state.screen === "cover") LOGIC.startGame(state);
-    else if (state.screen === "victory") LOGIC.nextLevel(state);
-    else if (state.screen === "defeat") LOGIC.startLevel(state, state.level);
-  }
-
-  function attach(canvas, state) {
-    canvas.addEventListener("pointerdown", function (ev) {
-      var rect = canvas.getBoundingClientRect();
-      var x = (ev.clientX - rect.left) * (L.width / rect.width);
-      var y = (ev.clientY - rect.top) * (L.height / rect.height);
-      if (state.screen !== "play") { advance(state); return; }
-      var hit = panelHit(x, y);
-      if (hit) LOGIC.clickAt(state, hit.side, hit.nx, hit.ny);
-    });
-
-    global.addEventListener("keydown", function (ev) {
-      var k = ev.key.toLowerCase();
-      if (k === "enter" || k === " ") advance(state);
-      else if (k === "h") LOGIC.useHint(state);
-      else if (k === "r") {
-        if (state.screen === "play" || state.screen === "defeat")
-          LOGIC.startLevel(state, state.level);
-        else LOGIC.startGame(state);
+  function press(e){
+    var p = pos(e), now = nowFn();
+    if (g.screen === "cover") { TH.startLevel(g, 0); return; }
+    if (g.screen === "victory") {
+      if (g.level >= 2) { var s=g.score; Object.assign(g, TH.newGame()); }
+      else TH.startLevel(g, g.level+1);
+      return;
+    }
+    if (g.screen === "defeat") { TH.startLevel(g, g.level); return; }
+    for (var i=0;i<2;i++){
+      var P = TH.PANELS[i];
+      if (p.x>=P.x && p.x<=P.x+P.w && p.y>=P.y && p.y<=P.y+P.h){
+        TH.clickPanel(g, i, (p.x-P.x)/P.w, (p.y-P.y)/P.h, now);
+        return;
       }
-    });
+    }
   }
-
-  global.TH_INPUT = { attach: attach, panelHit: panelHit, advance: advance };
-})(typeof window !== "undefined" ? window : globalThis);
+  canvas.addEventListener("mousedown", press);
+  canvas.style.touchAction = "manipulation";
+  canvas.addEventListener("touchstart", function(e){ e.preventDefault(); press(e); },
+    { passive:false });
+  window.addEventListener("keydown", function(e){
+    var now = nowFn();
+    if (e.key === "Enter" || e.key === " "){
+      if (g.screen==="cover") TH.startLevel(g,0);
+      else if (g.screen==="victory"){
+        if (g.level>=2) Object.assign(g, TH.newGame());
+        else TH.startLevel(g, g.level+1);
+      }
+      else if (g.screen==="defeat") TH.startLevel(g, g.level);
+    }
+    if ((e.key==="h"||e.key==="H") && g.screen==="play") TH.hint(g, now);
+    if ((e.key==="r"||e.key==="R") && g.screen==="play") TH.startLevel(g, g.level);
+    if (e.key==="Escape" && g.screen==="play") g.screen="cover";
+  });
+};
